@@ -1,0 +1,16 @@
+<template>
+    <lightning-card title="Setup Audit Trail">
+
+        <!-- Search -->
+        <lightning-input type="search" label="Search" onchange={handleSearch}></lightning-input>
+
+        <!-- Table -->
+        <lightning-datatable
+            key-field="Id"
+            data={filteredData}
+            columns={columns}
+            onclick={handleRowClick}>
+        </lightning-datatable>
+
+    </lightning-card>
+</template>

@@ -1,0 +1,31 @@
+<template>
+    <lightning-card title="Audit360 Dashboard">
+        
+        <!-- Tabs -->
+        <lightning-tabset active-tab-value={activeTab}>
+            
+            <lightning-tab label="Setup Audit" value="setup">
+                <c-audit-setup-trail></c-audit-setup-trail>
+            </lightning-tab>
+
+            <lightning-tab label="Email Monitor" value="email">
+                <c-audit-email-status></c-audit-email-status>
+            </lightning-tab>
+
+            <lightning-tab label="Report Tracking" value="report">
+                <c-audit-report-tracker></c-audit-report-tracker>
+                <!-- report -->
+            </lightning-tab>
+
+            <lightning-tab label="Job Monitor" value="job">
+                <c-audit-job-monitor></c-audit-job-monitor>
+            </lightning-tab>
+
+            <lightning-tab label="Field History" value="field">
+                <c-audit360-field-history></c-audit360-field-history>
+            </lightning-tab>
+
+        </lightning-tabset>
+
+    </lightning-card>
+</template>

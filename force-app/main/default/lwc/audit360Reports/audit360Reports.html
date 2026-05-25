@@ -1,0 +1,67 @@
+<template>
+    <div class="audit360-container">
+        <div class="container">
+            <lightning-card>
+
+                <div class="header">
+                    <div class="logo">Audit360</div>
+                </div>
+
+                <lightning-tabset active-tab-value={activeTab} onactive={handleTabChange}>
+
+                    <!-- Setup Audit -->
+                    <template if:true={hasSetupAuditAccess}>
+                        <lightning-tab style="padding-left:5px;" label={labels.setupAudit} value="setup">
+
+                            <c-setup-audit-conten tab-name={tabName}></c-setup-audit-conten>
+
+                        </lightning-tab>
+                    </template>
+
+                    <!-- Email Status -->
+                    <template if:true={hasEmailStatusAccess}>
+                        <lightning-tab label={labels.emailStatus} value="email">
+                            <c-email-tracker tab-name={tabName}></c-email-tracker>
+                        </lightning-tab>
+                    </template>
+
+                    <!-- Reports -->
+                    <template if:true={hasReportsAccess}>
+                        <lightning-tab label={labels.reports} value="reports">
+                            <c-report-component tab-name={tabName}></c-report-component>
+                        </lightning-tab>
+                    </template>
+
+                    <!-- Job Monitor -->
+                    <template if:true={hasJobMonitorAccess}>
+                        <lightning-tab label={labels.jobMonitor} value="job">
+                            <c-l-w-c-jobmonitor tab-name={tabName}></c-l-w-c-jobmonitor>
+                        </lightning-tab>
+                    </template>
+
+                    <!-- Field History -->
+                    <template if:true={hasFieldHistoryAccess}>
+                        <lightning-tab label={labels.fieldHistory} value="history">
+                            <c-audit360-field-history tab-name={tabName}></c-audit360-field-history>
+                        </lightning-tab>
+                    </template>
+
+                    <!-- Field Access Dashboard -->
+                    <template if:true={hasFieldAccessDashboardAccess}>
+                        <lightning-tab label="Field Access & Tracking" value="Field Access & Tracking">
+                            <c-object-field-access tab-name={tabName}></c-object-field-access>
+                        </lightning-tab>
+                    </template>
+                    <lightning-tab label="Login Activity Monitor" value="Login Activity Monitor">
+                        <c-login-activity-monitor tab-name={tabName}></c-login-activity-monitor>
+                    </lightning-tab>
+                    <lightning-tab label="Flow Hierarchy " value="Flow Hierarchy">
+                        <c-flow-metadata-explorer tab-name={tabName}>
+                        </c-flow-metadata-explorer>
+                    </lightning-tab>
+                </lightning-tabset>
+
+            </lightning-card>
+        </div>
+    </div>
+</template>
