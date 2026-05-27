@@ -1,7 +1,7 @@
 <template>
     <div class="outer-wrap">
 
-        <!-- Full-page overlay spinner -->
+        <!-- Full overlay spinner — initial load -->
         <template if:true={isLoading}>
             <div class="spinner-overlay">
                 <div class="spinner-box">
@@ -11,10 +11,20 @@
             </div>
         </template>
 
-        <!-- ── KPI Cards ── -->
-        <div class="kpi-grid">
+        <!-- Full overlay spinner — sync -->
+        <template if:true={isSyncing}>
+            <div class="spinner-overlay">
+                <div class="spinner-box">
+                    <div class="loader"></div>
+                    <p class="spinner-label">Syncing Flow Hierarchy...</p>
+                    <p class="spinner-sublabel">This may take 30–60 s for large orgs</p>
+                </div>
+            </div>
+        </template>
 
-            <div class="kpi-card kpi-total">
+        <!-- ── KPI Cards ─────────────────────────────────────────────────── -->
+        <div class="kpi-grid">
+            <div class="kpi-card">
                 <div class="kpi-icon-wrap kpi-icon-total">
                     <span class="kpi-icon">&#9651;</span>
                 </div>
@@ -23,8 +33,7 @@
                     <span class="kpi-label">Total Flows</span>
                 </div>
             </div>
-
-            <div class="kpi-card kpi-active">
+            <div class="kpi-card">
                 <div class="kpi-icon-wrap kpi-icon-active">
                     <span class="kpi-icon">&#10003;</span>
                 </div>
@@ -33,8 +42,7 @@
                     <span class="kpi-label">Active Flows</span>
                 </div>
             </div>
-
-            <div class="kpi-card kpi-inactive">
+            <div class="kpi-card">
                 <div class="kpi-icon-wrap kpi-icon-inactive">
                     <span class="kpi-icon">&#9711;</span>
                 </div>
@@ -43,8 +51,7 @@
                     <span class="kpi-label">Inactive Flows</span>
                 </div>
             </div>
-
-            <div class="kpi-card kpi-scheduled">
+            <div class="kpi-card">
                 <div class="kpi-icon-wrap kpi-icon-scheduled">
                     <span class="kpi-icon">&#9200;</span>
                 </div>
@@ -53,41 +60,34 @@
                     <span class="kpi-label">Scheduled Flows</span>
                 </div>
             </div>
-
         </div>
 
-        <!-- ── Filter / Action Bar ── -->
+        <!-- ── Sync banner ───────────────────────────────────────────────── -->
+        <template if:true={hasSyncMessage}>
+            <div class={syncBannerClass}>
+                <span>{syncMessage}</span>
+                <button class="banner-close" onclick={clearSyncMessage}>&#x2715;</button>
+            </div>
+        </template>
+
+        <!-- ── Error banner ──────────────────────────────────────────────── -->
+        <template if:true={hasErrorMessage}>
+            <div class="error-banner">
+                <span>&#9888; {errorMessage}</span>
+                <button class="btn-retry" onclick={handleRefresh}>Retry</button>
+            </div>
+        </template>
+
+        <!-- ── Filter / Action Bar ───────────────────────────────────────── -->
         <div class="filter-bar">
             <div class="filter-left">
-                <button
-                    class={btnAllClass}
-                    data-filter="all"
-                    onclick={handleFilterClick}>
-                    All
-                </button>
-                <button
-                    class={btnActiveClass}
-                    data-filter="active"
-                    onclick={handleFilterClick}>
-                    Active
-                </button>
-                <button
-                    class={btnInactiveClass}
-                    data-filter="inactive"
-                    onclick={handleFilterClick}>
-                    Inactive
-                </button>
-                <button
-                    class={btnScheduledClass}
-                    data-filter="scheduled"
-                    onclick={handleFilterClick}>
-                    Scheduled
-                </button>
+                <button class={btnAllClass}       data-filter="all"       onclick={handleFilterClick}>All</button>
+                <button class={btnActiveClass}    data-filter="active"    onclick={handleFilterClick}>Active</button>
+                <button class={btnInactiveClass}  data-filter="inactive"  onclick={handleFilterClick}>Inactive</button>
+                <button class={btnScheduledClass} data-filter="scheduled" onclick={handleFilterClick}>Scheduled</button>
             </div>
-
             <div class="filter-right">
                 <div class="search-input-wrapper">
-                    <!-- <span class="search-icon">&#128269;</span> -->
                     <input
                         type="text"
                         class="search-input"
@@ -99,72 +99,164 @@
                         <button class="search-clear-btn" onclick={clearSearch} title="Clear">&#x2715;</button>
                     </template>
                 </div>
+                <button class="btn-refresh" onclick={handleRefresh} title="Refresh">&#8635;</button>
+                <button class="btn-sync" onclick={handleSyncClick} disabled={isSyncing}>
+                    &#8635; Update Flow Hierarchy
+                </button>
             </div>
         </div>
 
-        <!-- ── Flow Table ── -->
+        <!-- ── Flow Table ────────────────────────────────────────────────── -->
         <div class="table-container">
             <template if:false={isLoading}>
+
+                <!-- Row count info -->
+                <template if:true={hasRows}>
+                    <div class="table-info-bar">
+                        <span>Showing <strong>{pageStart}–{pageEnd}</strong> of <strong>{totalFiltered}</strong> flows with subflows</span>
+                    </div>
+                </template>
+
                 <table class="flow-table">
                     <thead>
                         <tr>
-                            <th>Flow Name</th>
-                            <th>Type</th>
-                            <th>Status</th>
-                            <th>Last Modified</th>
-                            <th>Version</th>
-                            <th>Flow Hierarchy</th>
+                            <th class="col-name">Flow Name</th>
+                            <th class="col-type">Type</th>
+                            <th class="col-status">Status</th>
+                            <th class="col-modified">Last Modified</th>
+                            <th class="col-version">Version</th>
+                            <th class="col-subflows">Subflows</th>
+                            <th class="col-synced">Last Synced</th>
+                            <th class="col-hierarchy">Flow Hierarchy</th>
                         </tr>
                     </thead>
                     <tbody>
+
+                        <!-- Data rows — pagedFlows is current page slice -->
                         <template if:true={hasRows}>
-                            <template for:each={filteredFlows} for:item="flow">
+                            <template for:each={pagedFlows} for:item="flow">
                                 <tr key={flow.id}>
-                                    <td class="flow-name-cell">
+
+                                    <!-- Flow Name + API name -->
+                                    <td class="col-name">
                                         <span class="flow-name-text">{flow.label}</span>
                                         <span class="flow-api-name">{flow.apiName}</span>
                                     </td>
-                                    <td>
+
+                                    <!-- Type badge -->
+                                    <td class="col-type">
                                         <span class={flow.typeClass}>{flow.flowType}</span>
                                     </td>
-                                    <td>
+
+                                    <!-- Status badge -->
+                                    <td class="col-status">
                                         <span class={flow.statusClass}>{flow.status}</span>
                                     </td>
-                                    <td class="meta-cell">{flow.lastModifiedDate}</td>
-                                    <td class="meta-cell version-cell">v{flow.versionNumber}</td>
-                                    <td>
+
+                                    <!-- Last Modified — always visible, no overflow hidden -->
+                                    <td class="col-modified meta-cell">
+                                        {flow.lastModifiedDate}
+                                    </td>
+
+                                    <!-- Version — always rendered even when — -->
+                                    <td class="col-version meta-cell">
+                                        <span class="version-pill">v{flow.versionNumber}</span>
+                                    </td>
+
+                                    <!-- Subflow count pill -->
+                                    <td class="col-subflows meta-cell">
+                                        <span class="subcount-pill">{flow.subflowCount}</span>
+                                    </td>
+
+                                    <!-- Last Synced -->
+                                    <td class="col-synced meta-cell synced-cell">
+                                        {flow.lastSynced}
+                                    </td>
+
+                                    <!--
+                                        Flow Hierarchy button
+                                        ─────────────────────────────────────
+                                        ENABLED  when subflowCount > 0
+                                        DISABLED when subflowCount = 0 (leaf flow)
+                                        Button is always rendered so column always shows.
+                                        CSS pointer-events:none on disabled class prevents click.
+                                    -->
+                                    <td class="col-hierarchy">
                                         <button
-                                            class="btn-subflow"
+                                            class={flow.subflowBtnClass}
+                                            title={flow.subflowBtnTitle}
                                             data-flow-name={flow.label}
+                                            disabled={flow.isSubflowDisabled}
                                             onclick={openSubflowModal}>
                                             &#9654; Subflows
                                         </button>
                                     </td>
+
                                 </tr>
                             </template>
                         </template>
+
+                        <!-- Empty state -->
                         <template if:false={hasRows}>
                             <tr>
-                                <td colspan="6" class="no-data">No flows match your filter or search.</td>
+                                <td colspan="8" class="no-data">
+                                    No flows with subflows found. Click <strong>Update Flow Hierarchy</strong> to sync.
+                                </td>
                             </tr>
                         </template>
+
                     </tbody>
                 </table>
+
+                <!-- ── Pagination controls ────────────────────────────────── -->
+                <template if:true={hasRows}>
+                    <div class="pagination-bar">
+
+                        <!-- Prev button -->
+                        <button
+                            class="pg-btn pg-nav"
+                            onclick={handlePrev}
+                            disabled={isPrevDisabled}>
+                            &#8249; Prev
+                        </button>
+
+                        <!-- Page number buttons -->
+                        <div class="pg-numbers">
+                            <template for:each={pageNumbers} for:item="pg">
+                                <template if:true={pg.isEllipsis}>
+                                    <span key={pg.label} class="pg-ellipsis">…</span>
+                                </template>
+                                <template if:false={pg.isEllipsis}>
+                                    <button
+                                        key={pg.num}
+                                        class={pg.pageClass}
+                                        data-page={pg.num}
+                                        onclick={handlePageClick}
+                                        disabled={pg.isCurrent}>
+                                        {pg.label}
+                                    </button>
+                                </template>
+                            </template>
+                        </div>
+
+                        <!-- Next button -->
+                        <button
+                            class="pg-btn pg-nav"
+                            onclick={handleNext}
+                            disabled={isNextDisabled}>
+                            Next &#8250;
+                        </button>
+
+                        <!-- Page label -->
+                        <span class="pg-label">{pageLabel}</span>
+
+                    </div>
+                </template>
+
             </template>
         </div>
 
-        <!-- ── Subflow Hierarchy Modal ──────────────────────────────────────
-             WHY position:fixed is NOT used here:
-             LWC components run inside a sandboxed iframe in the Salesforce
-             Lightning runtime. position:fixed is relative to the iframe
-             viewport, not the full page. The iframe sizes itself to the
-             component's in-flow content height, so a fixed overlay collapses
-             to ~100px and the modal becomes invisible or unclickable.
-
-             FIX: Use position:absolute on the backdrop (anchored to
-             .outer-wrap which is position:relative) so the overlay covers
-             exactly the component area and participates in normal layout flow.
-             ── -->
+        <!-- ── Subflow Hierarchy Modal ───────────────────────────────────── -->
         <template if:true={showModal}>
             <div class="modal-backdrop" onclick={closeModal}>
                 <div class="modal-container" onclick={stopPropagation}>
@@ -177,22 +269,20 @@
                                 <p class="modal-subtitle">{selectedFlowName}</p>
                             </div>
                         </div>
-                        <button class="modal-close-btn" onclick={closeModal} title="Close">&#x2715;</button>
+                        <button class="modal-close-btn" onclick={closeModal}>&#x2715;</button>
                     </div>
 
-                    <!-- Loading state inside modal -->
                     <template if:true={isModalLoading}>
                         <div class="modal-loading">
                             <div class="loader"></div>
-                            <p class="spinner-label">Fetching hierarchy...</p>
+                            <p class="spinner-label">Loading hierarchy...</p>
                         </div>
                     </template>
 
-                    <!-- Hierarchy content -->
                     <template if:false={isModalLoading}>
                         <div class="modal-body">
 
-                            <!-- Stats row -->
+                            <!-- Stats strip -->
                             <div class="hierarchy-stats">
                                 <div class="h-stat">
                                     <span class="h-stat-num">{hierarchyTotalFlows}</span>
@@ -208,32 +298,34 @@
                                 </div>
                             </div>
 
-                            <!-- Tree view -->
-                            <div class="hierarchy-tree">
-                                <template for:each={hierarchyNodes} for:item="node">
-                                    <div key={node.flowName} class={node.nodeClass}>
-                                        <div class="tree-node-header">
-                                            <span class="tree-connector">{node.connector}</span>
-                                            <span class="tree-node-icon">&#9651;</span>
-                                            <span class="tree-node-name">{node.flowName}</span>
-                                            <template if:true={node.subflowCount}>
-                                                <span class="tree-subflow-badge">{node.subflowCount} subflow(s)</span>
-                                            </template>
-                                            <template if:false={node.subflowCount}>
-                                                <span class="tree-leaf-badge">leaf</span>
-                                            </template>
-                                        </div>
-                                    </div>
-                                </template>
-                            </div>
-
-                            <!-- Subflow table inside modal -->
                             <template if:true={hasHierarchyNodes}>
+
+                                <!-- Tree view -->
+                                <div class="hierarchy-tree">
+                                    <template for:each={hierarchyNodes} for:item="node">
+                                        <div key={node.flowName} class={node.nodeClass}>
+                                            <div class="tree-node-header">
+                                                <span class="tree-connector">{node.connector}</span>
+                                                <span class="tree-node-icon">&#9651;</span>
+                                                <span class="tree-node-name">{node.flowName}</span>
+                                                <template if:true={node.subflowCount}>
+                                                    <span class="tree-subflow-badge">{node.subflowCount} subflow(s)</span>
+                                                </template>
+                                                <template if:false={node.subflowCount}>
+                                                    <span class="tree-leaf-badge">leaf</span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </template>
+                                </div>
+
+                                <!-- Detail table -->
                                 <div class="modal-table-wrap">
                                     <table class="modal-table">
                                         <thead>
                                             <tr>
                                                 <th>Flow Name</th>
+                                                <th>Depth</th>
                                                 <th>Subflow Count</th>
                                                 <th>Child Subflows</th>
                                             </tr>
@@ -242,21 +334,22 @@
                                             <template for:each={hierarchyTableRows} for:item="row">
                                                 <tr key={row.flowName}>
                                                     <td class="modal-flow-name">{row.flowName}</td>
-                                                    <td>
-                                                        <span class="subcount-badge">{row.subflowCount}</span>
-                                                    </td>
+                                                    <td><span class="depth-badge">L{row.depth}</span></td>
+                                                    <td><span class="subcount-badge">{row.subflowCount}</span></td>
                                                     <td class="subflow-names-cell">{row.subflowNamesStr}</td>
                                                 </tr>
                                             </template>
                                         </tbody>
                                     </table>
                                 </div>
+
                             </template>
 
                             <template if:false={hasHierarchyNodes}>
                                 <div class="no-hierarchy">
                                     <span class="no-hier-icon">&#128203;</span>
-                                    <p>No subflow data found for this flow.</p>
+                                    <p>No subflows found for this flow.</p>
+                                    <p class="no-hier-hint">Run <strong>Update Flow Hierarchy</strong> to sync data.</p>
                                 </div>
                             </template>
 
