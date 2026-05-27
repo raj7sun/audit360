@@ -1,0 +1,271 @@
+<template>
+    <div class="outer-wrap">
+
+        <!-- Full-page overlay spinner -->
+        <template if:true={isLoading}>
+            <div class="spinner-overlay">
+                <div class="spinner-box">
+                    <div class="loader"></div>
+                    <p class="spinner-label">Loading Flows...</p>
+                </div>
+            </div>
+        </template>
+
+        <!-- ── KPI Cards ── -->
+        <div class="kpi-grid">
+
+            <div class="kpi-card kpi-total">
+                <div class="kpi-icon-wrap kpi-icon-total">
+                    <span class="kpi-icon">&#9651;</span>
+                </div>
+                <div class="kpi-body">
+                    <span class="kpi-number">{totalFlows}</span>
+                    <span class="kpi-label">Total Flows</span>
+                </div>
+            </div>
+
+            <div class="kpi-card kpi-active">
+                <div class="kpi-icon-wrap kpi-icon-active">
+                    <span class="kpi-icon">&#10003;</span>
+                </div>
+                <div class="kpi-body">
+                    <span class="kpi-number">{activeFlows}</span>
+                    <span class="kpi-label">Active Flows</span>
+                </div>
+            </div>
+
+            <div class="kpi-card kpi-inactive">
+                <div class="kpi-icon-wrap kpi-icon-inactive">
+                    <span class="kpi-icon">&#9711;</span>
+                </div>
+                <div class="kpi-body">
+                    <span class="kpi-number">{inactiveFlows}</span>
+                    <span class="kpi-label">Inactive Flows</span>
+                </div>
+            </div>
+
+            <div class="kpi-card kpi-scheduled">
+                <div class="kpi-icon-wrap kpi-icon-scheduled">
+                    <span class="kpi-icon">&#9200;</span>
+                </div>
+                <div class="kpi-body">
+                    <span class="kpi-number">{scheduledFlows}</span>
+                    <span class="kpi-label">Scheduled Flows</span>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ── Filter / Action Bar ── -->
+        <div class="filter-bar">
+            <div class="filter-left">
+                <button
+                    class={btnAllClass}
+                    data-filter="all"
+                    onclick={handleFilterClick}>
+                    All
+                </button>
+                <button
+                    class={btnActiveClass}
+                    data-filter="active"
+                    onclick={handleFilterClick}>
+                    Active
+                </button>
+                <button
+                    class={btnInactiveClass}
+                    data-filter="inactive"
+                    onclick={handleFilterClick}>
+                    Inactive
+                </button>
+                <button
+                    class={btnScheduledClass}
+                    data-filter="scheduled"
+                    onclick={handleFilterClick}>
+                    Scheduled
+                </button>
+            </div>
+
+            <div class="filter-right">
+                <div class="search-input-wrapper">
+                    <!-- <span class="search-icon">&#128269;</span> -->
+                    <input
+                        type="text"
+                        class="search-input"
+                        placeholder="Search flow name..."
+                        value={searchValue}
+                        oninput={handleSearchInput}
+                    />
+                    <template if:true={searchValue}>
+                        <button class="search-clear-btn" onclick={clearSearch} title="Clear">&#x2715;</button>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- ── Flow Table ── -->
+        <div class="table-container">
+            <template if:false={isLoading}>
+                <table class="flow-table">
+                    <thead>
+                        <tr>
+                            <th>Flow Name</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Last Modified</th>
+                            <th>Version</th>
+                            <th>Flow Hierarchy</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template if:true={hasRows}>
+                            <template for:each={filteredFlows} for:item="flow">
+                                <tr key={flow.id}>
+                                    <td class="flow-name-cell">
+                                        <span class="flow-name-text">{flow.label}</span>
+                                        <span class="flow-api-name">{flow.apiName}</span>
+                                    </td>
+                                    <td>
+                                        <span class={flow.typeClass}>{flow.flowType}</span>
+                                    </td>
+                                    <td>
+                                        <span class={flow.statusClass}>{flow.status}</span>
+                                    </td>
+                                    <td class="meta-cell">{flow.lastModifiedDate}</td>
+                                    <td class="meta-cell version-cell">v{flow.versionNumber}</td>
+                                    <td>
+                                        <button
+                                            class="btn-subflow"
+                                            data-flow-name={flow.label}
+                                            onclick={openSubflowModal}>
+                                            &#9654; Subflows
+                                        </button>
+                                    </td>
+                                </tr>
+                            </template>
+                        </template>
+                        <template if:false={hasRows}>
+                            <tr>
+                                <td colspan="6" class="no-data">No flows match your filter or search.</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </template>
+        </div>
+
+        <!-- ── Subflow Hierarchy Modal ──────────────────────────────────────
+             WHY position:fixed is NOT used here:
+             LWC components run inside a sandboxed iframe in the Salesforce
+             Lightning runtime. position:fixed is relative to the iframe
+             viewport, not the full page. The iframe sizes itself to the
+             component's in-flow content height, so a fixed overlay collapses
+             to ~100px and the modal becomes invisible or unclickable.
+
+             FIX: Use position:absolute on the backdrop (anchored to
+             .outer-wrap which is position:relative) so the overlay covers
+             exactly the component area and participates in normal layout flow.
+             ── -->
+        <template if:true={showModal}>
+            <div class="modal-backdrop" onclick={closeModal}>
+                <div class="modal-container" onclick={stopPropagation}>
+
+                    <div class="modal-header">
+                        <div class="modal-title-group">
+                            <span class="modal-icon">&#9651;</span>
+                            <div>
+                                <h2 class="modal-title">Flow Hierarchy</h2>
+                                <p class="modal-subtitle">{selectedFlowName}</p>
+                            </div>
+                        </div>
+                        <button class="modal-close-btn" onclick={closeModal} title="Close">&#x2715;</button>
+                    </div>
+
+                    <!-- Loading state inside modal -->
+                    <template if:true={isModalLoading}>
+                        <div class="modal-loading">
+                            <div class="loader"></div>
+                            <p class="spinner-label">Fetching hierarchy...</p>
+                        </div>
+                    </template>
+
+                    <!-- Hierarchy content -->
+                    <template if:false={isModalLoading}>
+                        <div class="modal-body">
+
+                            <!-- Stats row -->
+                            <div class="hierarchy-stats">
+                                <div class="h-stat">
+                                    <span class="h-stat-num">{hierarchyTotalFlows}</span>
+                                    <span class="h-stat-label">Total Flows</span>
+                                </div>
+                                <div class="h-stat">
+                                    <span class="h-stat-num">{hierarchyTotalSubflows}</span>
+                                    <span class="h-stat-label">Total Subflows</span>
+                                </div>
+                                <div class="h-stat">
+                                    <span class="h-stat-num">{hierarchyDepth}</span>
+                                    <span class="h-stat-label">Max Depth</span>
+                                </div>
+                            </div>
+
+                            <!-- Tree view -->
+                            <div class="hierarchy-tree">
+                                <template for:each={hierarchyNodes} for:item="node">
+                                    <div key={node.flowName} class={node.nodeClass}>
+                                        <div class="tree-node-header">
+                                            <span class="tree-connector">{node.connector}</span>
+                                            <span class="tree-node-icon">&#9651;</span>
+                                            <span class="tree-node-name">{node.flowName}</span>
+                                            <template if:true={node.subflowCount}>
+                                                <span class="tree-subflow-badge">{node.subflowCount} subflow(s)</span>
+                                            </template>
+                                            <template if:false={node.subflowCount}>
+                                                <span class="tree-leaf-badge">leaf</span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <!-- Subflow table inside modal -->
+                            <template if:true={hasHierarchyNodes}>
+                                <div class="modal-table-wrap">
+                                    <table class="modal-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Flow Name</th>
+                                                <th>Subflow Count</th>
+                                                <th>Child Subflows</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <template for:each={hierarchyTableRows} for:item="row">
+                                                <tr key={row.flowName}>
+                                                    <td class="modal-flow-name">{row.flowName}</td>
+                                                    <td>
+                                                        <span class="subcount-badge">{row.subflowCount}</span>
+                                                    </td>
+                                                    <td class="subflow-names-cell">{row.subflowNamesStr}</td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </template>
+
+                            <template if:false={hasHierarchyNodes}>
+                                <div class="no-hierarchy">
+                                    <span class="no-hier-icon">&#128203;</span>
+                                    <p>No subflow data found for this flow.</p>
+                                </div>
+                            </template>
+
+                        </div>
+                    </template>
+
+                </div>
+            </div>
+        </template>
+
+    </div>
+</template>
